@@ -1,6 +1,6 @@
 #include <LiquidCrystal.h>
 
-// Déclaration des broches utilisées par le LCD : RS, E, D4, D5, D6, D7
+// LCD pins: RS, E, D4, D5, D6, D7
 LiquidCrystal lcd(7, 6, 5, 4, 3, 2);
 
 const int boutonDroite = A0;
@@ -17,13 +17,35 @@ long duration;
 int distance; 
 
 String options[] = {"Jus", "Eau"};
-String prixOptions[] = {"500 AR", "1000 Ar", "1500 Ar"};
+String prixOptions[] = {"500 AR", "1000 AR", "1500 AR"};
 int indexOption = 0; 
 int indexPrix = 0;
 
-enum Etat { MENU_BOISSON, MENU_PRIX, DISTRIBUTION };
+enum Etat { MENU_BOISSON, MENU_PRIX, DISTRIBUTION, FIN };
 Etat actuel = MENU_BOISSON;
 bool attenteOK = true;
+
+// Caractères personnalisés pour barre de progression
+byte barrePleine[8] = {
+  B11111,
+  B11111,
+  B11111,
+  B11111,
+  B11111,
+  B11111,
+  B11111,
+  B11111
+};
+byte barreVide[8] = {
+  B00000,
+  B00000,
+  B00000,
+  B00000,
+  B00000,
+  B00000,
+  B00000,
+  B00000
+};
 
 void setup() {
   lcd.begin(16, 2);
@@ -35,97 +57,80 @@ void setup() {
   pinMode(eau, OUTPUT);
   pinMode(trig, OUTPUT);
   pinMode(echo, INPUT);
+
+  lcd.createChar(0, barrePleine);
+  lcd.createChar(1, barreVide);
+
   afficherMenu();
 }
 
 void loop() {
-  // Navigation droite
   if (digitalRead(boutonDroite) == LOW) {
     if (actuel == MENU_BOISSON) {
       indexOption = (indexOption + 1) % 2;  
     } else if (actuel == MENU_PRIX) {
       indexPrix = (indexPrix + 1) % 3;
     }
-    afficherMenu(); 
+    afficherMenu();
     delay(300);
   }
 
-  // Navigation gauche
   if (digitalRead(boutonGauche) == LOW) {
     if (actuel == MENU_BOISSON) {
       indexOption = (indexOption - 1 + 2) % 2;  
     } else if (actuel == MENU_PRIX) {
       indexPrix = (indexPrix - 1 + 3) % 3;
     }
-    afficherMenu(); 
+    afficherMenu();
     delay(300);
   }
-  
-  // Bouton OK
+
   if (digitalRead(boutonOk) == LOW && attenteOK) {
     attenteOK = false;
     if (actuel == MENU_BOISSON) {
       actuel = MENU_PRIX;
-    } 
-    else if (actuel == MENU_PRIX) {
+      afficherMenu();
+    } else if (actuel == MENU_PRIX) {
       lcd.clear();
-      lcd.print("Vous avez choisi:");
+      lcd.print("Choix: ");
+      lcd.print(options[indexOption]);
       lcd.setCursor(0, 1);
-      lcd.print(options[indexOption] + " " + prixOptions[indexPrix]);
+      lcd.print("Prix: ");
+      lcd.print(prixOptions[indexPrix]);
       delay(1500);
+
       lcd.clear();
       lcd.print("Placez le verre");
       delay(1500);
 
       distance = mesureDistance();
-if (distance < 10) {
-  int duree = getTempsDistribution(indexPrix);
-
-  // Active la sortie correspondante
-  if (indexOption == 0) { // Jus
-    digitalWrite(jus, HIGH);
-  } else { // Eau
-    digitalWrite(eau, HIGH);
-  }
-
-  // Lancement animation pendant la distribution
-  unsigned long startTime = millis();
-  int dotCount = 0;
-
-  while (millis() - startTime < duree) {
-    lcd.clear();
-    lcd.print("Distribution");
-    for (int i = 0; i <= dotCount; i++) {
-      lcd.print(".");
+      if (distance < 10) {
+        int duree = getTempsDistribution(indexPrix);
+        distribuerBoisson(duree, options[indexOption], (indexOption == 0) ? jus : eau);
+        actuel = FIN;
+      } else {
+        lcd.clear();
+        lcd.print("Verre Manquant!");
+        delay(2000);
+        actuel = MENU_BOISSON;
+      }
+      afficherMenu();
+    } else if (actuel == FIN) {
+      actuel = MENU_BOISSON;
+      afficherMenu();
     }
-    lcd.setCursor(0, 1);
-    lcd.print(options[indexOption]);
-
-    dotCount = (dotCount + 1) % 3; // alterne 0, 1, 2, 3 points
-    delay(500); // rythme de l'animation
-  }
-
-  // Stop distribution
-  digitalWrite(jus, LOW);
-  digitalWrite(eau, LOW);
-
-} else {
-  lcd.clear();
-  lcd.print("Verre Manquant!");
-  delay(2000);
-}
-
-    }
-    afficherMenu();
   }
 
   if (digitalRead(boutonOk) == HIGH) {
-    attenteOK = true;  
+    attenteOK = true;
   }
 
-  // Bouton retour
   if (digitalRead(boutonRetour) == LOW) {
     if (actuel == MENU_PRIX) {
+      actuel = MENU_BOISSON;
+      afficherMenu();
+      delay(300);
+    } else if (actuel == FIN) {
       actuel = MENU_BOISSON;
       afficherMenu();
       delay(300);
@@ -136,14 +141,59 @@ if (distance < 10) {
 void afficherMenu() {
   lcd.clear();
   if (actuel == MENU_BOISSON) {
-    lcd.print("Selection :");
+    lcd.setCursor(0, 0);
+    lcd.print(">");
+    lcd.print(options[indexOption]);
+    lcd.print("< ");
+    lcd.print(prixOptions[indexPrix]);  // Affiche prix correspondant (simple ici)
     lcd.setCursor(0, 1);
-    lcd.print("> " + options[indexOption]);
+    lcd.print("OK=Select  <- ->");
   } else if (actuel == MENU_PRIX) {
-    lcd.print("Selection :");
+    lcd.setCursor(0, 0);
+    lcd.print("Prix: ");
+    lcd.print(prixOptions[indexPrix]);
     lcd.setCursor(0, 1);
-    lcd.print("> " + prixOptions[indexPrix]);
+    lcd.print("OK=Conf  <- ->  Back");
+  } else if (actuel == FIN) {
+    lcd.setCursor(0, 0);
+    lcd.print("Boisson prête!");
+    lcd.setCursor(0, 1);
+    lcd.print("Merci 😊");
   }
+}
+
+// Distribution avec barre de progression animée
+void distribuerBoisson(int duree, String nomBoisson, int pinBoisson) {
+  digitalWrite(pinBoisson, HIGH);
+  unsigned long startTime = millis();
+
+  while (millis() - startTime < duree) {
+    unsigned long elapsed = millis() - startTime;
+    float progress = (float)elapsed / duree;
+
+    int bars = progress * 16; // 16 caractères largeur écran
+    if (bars > 16) bars = 16;
+
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Distribution...");
+    lcd.setCursor(0, 1);
+    lcd.print(nomBoisson);
+    lcd.print(" [");
+    for (int i = 0; i < 16; i++) {
+      if (i < bars)
+        lcd.write(byte(0));  // barre pleine
+      else
+        lcd.write(byte(1));  // barre vide
+    }
+    lcd.print("]");
+    delay(250);
+  }
+
+  digitalWrite(pinBoisson, LOW);
+  lcd.clear();
+  lcd.print("Terminee !");
+  delay(1000);
 }
 
 int getTempsDistribution(int prixIndex) {
