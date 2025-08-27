@@ -14,6 +14,7 @@ const int jus=10, eau=11;
 const int trig=12, echo=13;
 const int buzzerPin=9;
 
+
 // Options
 String options[]={"Jus","Eau"};
 String prixOptions[]={"500 AR","1000 AR","1500 AR"};
@@ -61,6 +62,9 @@ void setup() {
   pinMode(echo, INPUT);
   pinMode(buzzerPin, OUTPUT);
 
+  //initialiser relay à OFF
+  setRelay(jus, false);
+  setRelay(eau, false);
   // Caractères personnalisés barre de progression
   lcd.createChar(0, barrePleine);
   lcd.createChar(1,  barreVide);

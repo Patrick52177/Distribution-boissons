@@ -1,9 +1,12 @@
 #include "Distribution.h"
 #include <Arduino.h>
 #include "Son.h"
+//si module relay s'active à HIGH
+const bool RELAY_ACTIVE_LOW = false ; 
 
 void distribuerBoisson(int duree, String nomBoisson, int pinBoisson, LiquidCrystal &lcd, int buzzerPin) {
-  digitalWrite(pinBoisson, HIGH);
+  //digitalWrite(pinBoisson, HIGH);
+  setRelay(pinBoisson, true); 
   beepLong(buzzerPin);
 
   unsigned long startTime = millis();
@@ -27,7 +30,8 @@ void distribuerBoisson(int duree, String nomBoisson, int pinBoisson, LiquidCryst
     delay(250);
   }
 
-  digitalWrite(pinBoisson, LOW);
+  //digitalWrite(pinBoisson, LOW);
+  setRelay(pinBoisson, false); 
   beepFin(buzzerPin);
   lcd.clear();
   lcd.print("Terminee !");
@@ -40,5 +44,13 @@ int getTempsDistribution(int prixIndex) {
     case 1: return 6000;
     case 2: return 9000;
     default: return 6000;
+  }
+}
+
+void setRelay(int pin, bool on){
+  if(RELAY_ACTIVE_LOW){
+    digitalWrite(pin, on ? LOW : HIGH) ;  
+  }else {
+    digitalWrite(pin, on ? HIGH : LOW) ; 
   }
 }
